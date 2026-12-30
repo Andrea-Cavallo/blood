@@ -9,7 +9,7 @@
 /// - Cursor ordering, ranges, depth, `match_limit` eviction, overflow guards, and `CapPool`.
 /// - Built-in, cross-product, fast-path, and custom-hook predicate evaluation.
 /// - Pure native seeded differential and invariant tests.
-namespace tree_sitter
+namespace tree_sitter_typescript
 
 // Helper types and test doubles
 @derive(Copy)

@@ -2,7 +2,7 @@
 /// inherited fields / aliases / supertypes, bounded `CapChunk` freelist pool, and zero-dep
 /// predicate evaluator with `TextMatcher` and `PropertyProvider` hooks.
 /// Pure Blood: `deps: []`, zero `unsafe`.
-namespace tree_sitter
+namespace tree_sitter_typescript
 
 priv const QC_NONE: u32 = std.u32.MAX
 priv const QC_NONE_U64: u64 = std.u64.MAX

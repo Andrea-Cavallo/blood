@@ -1,4 +1,4 @@
-namespace tree_sitter
+namespace tree_sitter_typescript
 
 pub const NODE_NONE: u32 = 4294967295
 /// Sentinel stored in `Node.child_count` when a node has >= 65,535 children;

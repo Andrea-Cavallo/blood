@@ -1,4 +1,4 @@
-namespace tree_sitter
+namespace tree_sitter_typescript
 
 @derive(Copy)
 priv struct StackSlot {

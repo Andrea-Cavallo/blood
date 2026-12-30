@@ -8,7 +8,7 @@
 /// - Deterministic and GLR parsing, balancing, COW edits, and incremental reuse.
 /// - Formatting and overflow/EOF-alias edge cases.
 /// - Pure native seeded differential and invariant tests.
-namespace tree_sitter
+namespace tree_sitter_typescript
 
 // Helper types and zero-allocation budgets
 @derive(Copy)

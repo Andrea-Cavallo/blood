@@ -1,4 +1,4 @@
-namespace tree_sitter
+namespace tree_sitter_typescript
 
 pub const SYM_EOF: u16 = 0
 pub const SYM_ERROR: u16 = 65535

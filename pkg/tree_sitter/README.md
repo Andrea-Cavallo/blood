@@ -1,4 +1,6 @@
-# tree_sitter
+# tree_sitter_typescript
+
+A fork of the official `tree_sitter` package of Blood 0.0.28, with the external scanner for TypeScript and TSX added. It has its own name so that nobody takes it for the official package.
 
 An incremental GLR parser runtime for Tree-sitter ABI 13/14/15 `.bstb` v2 tables, building full concrete syntax trees for navigation, folding, structural editing, and syntax highlighting. Complements `pkg/syntax`, which is a lightweight, zero-allocation, line-oriented lexer for fast coloring without a tree.
 
@@ -7,29 +9,29 @@ An incremental GLR parser runtime for Tree-sitter ABI 13/14/15 `.bstb` v2 tables
 ## Quick start
 
 ```blood
-fn parse_and_edit(table_bytes: [u8], old_src: [u8], new_src: [u8]) -> std.bytes.Bytes fails { tree_sitter.BadTable } {
-    let lang = tree_sitter.load_language(table_bytes)?
-    let p = tree_sitter.parser_new()
-    let _ = tree_sitter.parser_set_scanner(mut p, lang)
+fn parse_and_edit(table_bytes: [u8], old_src: [u8], new_src: [u8]) -> std.bytes.Bytes fails { tree_sitter_typescript.BadTable } {
+    let lang = tree_sitter_typescript.load_language(table_bytes)?
+    let p = tree_sitter_typescript.parser_new()
+    let _ = tree_sitter_typescript.parser_set_scanner(mut p, lang)
 
-    let tree = tree_sitter.parse_fresh(mut p, lang, old_src)
-    let old_root = tree_sitter.tree_root(tree) ?? return std.bytes.Bytes.new()
+    let tree = tree_sitter_typescript.parse_fresh(mut p, lang, old_src)
+    let old_root = tree_sitter_typescript.tree_root(tree) ?? return std.bytes.Bytes.new()
 
-    let edit = tree_sitter.InputEdit {
+    let edit = tree_sitter_typescript.InputEdit {
         start_byte: 4,
         old_end_byte: 5,
         new_end_byte: 7,
-        start_point: tree_sitter.point_for_offset(old_src, 4),
-        old_end_point: tree_sitter.point_for_offset(old_src, 5),
-        new_end_point: tree_sitter.point_for_offset(new_src, 7),
+        start_point: tree_sitter_typescript.point_for_offset(old_src, 4),
+        old_end_point: tree_sitter_typescript.point_for_offset(old_src, 5),
+        new_end_point: tree_sitter_typescript.point_for_offset(new_src, 7),
     }
-    let edited = tree_sitter.parser_edit_tree(mut p, mut tree, old_root, edit)
+    let edited = tree_sitter_typescript.parser_edit_tree(mut p, mut tree, old_root, edit)
     // Persistent COW reparse keeps `old_root` intact in `tree`; use `parse_incremental`
     // instead when you no longer need prior snapshots and want suffix compaction.
-    let new_root = tree_sitter.parse_incremental_from(mut p, mut tree, lang, new_src, edited)
+    let new_root = tree_sitter_typescript.parse_incremental_from(mut p, mut tree, lang, new_src, edited)
 
     let out = std.bytes.Bytes.with_capacity(256)
-    tree_sitter.write_sexp_root(tree, new_root, lang, mut out)
+    tree_sitter_typescript.write_sexp_root(tree, new_root, lang, mut out)
     out
 }
 ```
