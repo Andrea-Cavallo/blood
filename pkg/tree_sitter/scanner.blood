@@ -53,6 +53,7 @@ pub struct ExtLexer {
 pub enum ScannerKind {
     None,
     JavaScript,
+    TypeScript,
 }
 
 @derive(Copy)
@@ -67,6 +68,9 @@ pub fn ext_scanner_for_lang(lang: Language) -> ExtScanner {
     if lang_name_eq(lang, "javascript") {
         return ExtScanner { kind: .JavaScript }
     }
+    if lang_name_eq(lang, "typescript") || lang_name_eq(lang, "tsx") {
+        return ExtScanner { kind: .TypeScript }
+    }
     ExtScanner { kind: .None }
 }
 
@@ -74,7 +78,7 @@ pub fn ext_scanner_is_supported(lang: Language) -> bool {
     if lang.external_token_count == 0 {
         return true
     }
-    lang_name_eq(lang, "javascript")
+    lang_name_eq(lang, "javascript") || lang_name_eq(lang, "typescript") || lang_name_eq(lang, "tsx")
 }
 
 @inline
@@ -88,6 +92,7 @@ pub fn ext_scanner_serialize(s: ExtScanner, mut buf: Vec<u8>) {
     match s.kind {
         .None => { () },
         .JavaScript => { () },
+        .TypeScript => { () },
     }
 }
 
@@ -96,6 +101,7 @@ pub fn ext_scanner_deserialize(mut s: ExtScanner, _bytes: [u8]) {
     match s.kind {
         .None => { () },
         .JavaScript => { () },
+        .TypeScript => { () },
     }
 }
 
@@ -557,5 +563,133 @@ pub fn ext_scanner_scan(
     match s.kind {
         .None => false,
         .JavaScript => js_scan(lang, ext_lex_state, mut lex, src),
+        .TypeScript => ts_scan(lang, ext_lex_state, mut lex, src),
     }
+}
+
+// ---- tree-sitter-typescript external scanner (port of upstream common/scanner.h, shared by tsx) ----
+
+priv const TS_FUNCTION_SIGNATURE_SEMICOLON: u64 = 8
+
+@inline
+priv fn ts_valid(lang: Language, ext_lex_state: u16, token: u64) -> bool {
+    let etc = lang.external_token_count.to_u64()
+    let at = ext_lex_state.to_u64() * etc + token
+    token < etc && at < lang.ext_states.len() && lang.ext_states[at] != 0u8
+}
+
+priv fn ts_skip_ws(mut lex: ExtLexer, src: [u8]) {
+    while is_c_wspace(lex.lookahead) { ext_advance(mut lex, src, true) }
+}
+
+/// False when a `/` starts something other than a comment. Only a line comment sets `scanned_comment`.
+priv fn ts_scan_ws_and_comments(mut lex: ExtLexer, src: [u8], mut scanned_comment: bool) -> bool {
+    while true {
+        ts_skip_ws(mut lex, src)
+        if lex.lookahead != 47 { return true }
+        ext_advance(mut lex, src, true)
+        if lex.lookahead == 47 {
+            while lex.lookahead != 0 && lex.lookahead != 10 { ext_advance(mut lex, src, true) }
+            scanned_comment = true
+        } else if lex.lookahead == 42 {
+            ext_advance(mut lex, src, true)
+            while lex.lookahead != 0 {
+                let star = lex.lookahead == 42
+                ext_advance(mut lex, src, true)
+                if star && lex.lookahead == 47 {
+                    ext_advance(mut lex, src, true)
+                    break
+                }
+            }
+        } else {
+            return false
+        }
+    }
+    true
+}
+
+priv fn ts_scan_automatic_semicolon(
+    mut lex: ExtLexer,
+    src: [u8],
+    v_or: bool,
+    v_signature: bool,
+    mut scanned_comment: bool,
+) -> bool {
+    lex.result_symbol = JS_AUTOMATIC_SEMICOLON
+    ext_mark_end(mut lex)
+    while lex.lookahead != 10 {
+        if lex.lookahead == 0 { return true }
+        if lex.lookahead == 125 {
+            // `({a}: {a: number}) => number` is a pattern, not the end of a statement.
+            ext_advance(mut lex, src, true)
+            ts_skip_ws(mut lex, src)
+            return lex.lookahead != 58 || v_or
+        }
+        if !is_c_wspace(lex.lookahead) { return false }
+        ext_advance(mut lex, src, true)
+    }
+    ext_advance(mut lex, src, true)
+    if !ts_scan_ws_and_comments(mut lex, src, mut scanned_comment) { return false }
+
+    let la = lex.lookahead
+    // ` , . ; * % > < = ? ^ | & / :
+    if la == 96 || la == 44 || la == 46 || la == 59 || la == 42 || la == 37 || la == 62 || la == 60
+        || la == 61 || la == 63 || la == 94 || la == 124 || la == 38 || la == 47 || la == 58 { return false }
+    if la == 123 { return !v_signature }
+    if la == 40 || la == 91 { return !v_or }
+    if la == 43 || la == 45 {
+        ext_advance(mut lex, src, true)
+        return lex.lookahead == la
+    }
+    if la == 33 {
+        ext_advance(mut lex, src, true)
+        return lex.lookahead != 61
+    }
+    if la == 105 {
+        ext_advance(mut lex, src, true)
+        if lex.lookahead != 110 { return true }
+        ext_advance(mut lex, src, true)
+        if !is_c_walpha(lex.lookahead) { return false }
+        if !js_match_keyword_tail(mut lex, src, "stanceof") { return true }
+        return is_c_walpha(lex.lookahead)
+    }
+    true
+}
+
+priv fn ts_scan_ternary_qmark(mut lex: ExtLexer, src: [u8]) -> bool {
+    ts_skip_ws(mut lex, src)
+    if lex.lookahead != 63 { return false }
+    ext_advance(mut lex, src, false)
+    if lex.lookahead == 63 || lex.lookahead == 46 { return false }
+    ext_mark_end(mut lex)
+    lex.result_symbol = JS_TERNARY_QMARK
+    // `?:`, `?)` and `?,` belong to optional parameters.
+    while is_c_wspace(lex.lookahead) { ext_advance(mut lex, src, false) }
+    if lex.lookahead == 58 || lex.lookahead == 41 || lex.lookahead == 44 { return false }
+    if lex.lookahead == 46 {
+        ext_advance(mut lex, src, false)
+        return is_c_wdigit(lex.lookahead)
+    }
+    true
+}
+
+priv fn ts_scan(lang: Language, ext_lex_state: u16, mut lex: ExtLexer, src: [u8]) -> bool {
+    let mask = js_ext_valid_mask(lang, ext_lex_state)
+    let v_asi = (mask & 1u8) != 0u8
+    if (mask & 2u8) != 0u8 {
+        if v_asi { return false }
+        return js_scan_template_chars(mut lex, src)
+    }
+    if (mask & 128u8) != 0u8 && js_scan_jsx_text(mut lex, src) { return true }
+    let v_qmark = (mask & 4u8) != 0u8
+    let v_signature = ts_valid(lang, ext_lex_state, TS_FUNCTION_SIGNATURE_SEMICOLON)
+    if v_asi || v_signature {
+        let scanned_comment = false
+        let ret = ts_scan_automatic_semicolon(mut lex, src, (mask & 16u8) != 0u8, v_signature, mut scanned_comment)
+        if !ret && !scanned_comment && v_qmark && lex.lookahead == 63 { return ts_scan_ternary_qmark(mut lex, src) }
+        return ret
+    }
+    if v_qmark { return ts_scan_ternary_qmark(mut lex, src) }
+    if (mask & (8u8 | 16u8 | 32u8 | 64u8)) == 8u8 { return js_scan_html_comment(mut lex, src) }
+    false
 }

@@ -1443,6 +1443,12 @@ test "ext_scanner_for_lang selects built-in scanners and parser_set_scanner clea
     assert !ext_scanner_is_supported(py_indent)
     assert !parser_set_scanner(mut p, py_indent)
     let js_ext = load_language(build_min_ext_grammar("javascript", "ext0").view_of())?
+    for name in ["typescript", "tsx"] {
+        let ts = load_language(build_min_ext_grammar(name, "asi").view_of())?
+        assert ext_scanner_is_supported(ts)
+        assert parser_set_scanner(mut p, ts)
+        assert p.scanner.kind is .TypeScript
+    }
     let py_ext = load_language(build_min_ext_grammar("python", "ext0").view_of())?
     assert parser_set_scanner(mut p, js_ext)
     assert p.scanner.kind is .JavaScript
@@ -1452,6 +1458,28 @@ test "ext_scanner_for_lang selects built-in scanners and parser_set_scanner clea
     assert p.scanner.kind is .None
     let py_lex = ext_lexer_start("", 0)
     assert !ext_scanner_scan(mut p.scanner, py_ext, 0, mut py_lex, "")
+}
+
+test "ts scanner inserts semicolons and tells a ternary from an optional parameter" {
+    // Source, `||` valid, function signature valid, expected.
+    let semicolons: [([u8], bool, bool, bool); 14] = [
+        (b"\nx", false, false, true), (b"", false, false, true), (b" x", false, false, false), (b"\n.x", false, false, false),
+        (b"\n(x", false, false, true), (b"\n(x", true, false, false), (b"\n{", false, false, true), (b"\n{", false, true, false),
+        (b"}: T", false, false, false), (b"} x", false, false, true), (b"\ninstanceof X", false, false, false),
+        (b"\ninstanceofX", false, false, true), (b"\n++x", false, false, true), (b"\n// c\n+ x", false, false, false),
+    ]
+    for (src, v_or, v_signature, want) in semicolons {
+        let lex = ext_lexer_start(src, 0)
+        let commented = false
+        assert ts_scan_automatic_semicolon(mut lex, src, v_or, v_signature, mut commented) == want
+    }
+    let marks: [([u8], bool); 7] = [
+        (b" ? a : b", true), (b"?.5 : 1", false), (b"? .5 : 1", true), (b"?.x", false), (b"?? x", false), (b"?: T", false), (b"?, b", false),
+    ]
+    for (src, want) in marks {
+        let lex = ext_lexer_start(src, 0)
+        assert ts_scan_ternary_qmark(mut lex, src) == want
+    }
 }
 
 test "js scanner whitespace, comments, ASI stop bitmask, and ext_valid_mask handle edge cases" {
